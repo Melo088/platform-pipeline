@@ -1,0 +1,20 @@
+# The GitOps source of truth. ArgoCD watches this folder; Jenkins' release
+# stage rewrites the image tags below (and nothing else) on every release.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: demo
+
+resources:
+  - gateway.yaml
+  - quotes.yaml
+  - servicemonitors.yaml
+  - alerts.yaml
+
+images:
+  - name: platform/gateway
+    newName: localhost:5001/platform/gateway
+    newTag: 75c68fb9
+  - name: platform/quotes
+    newName: localhost:5001/platform/quotes
+    newTag: 75c68fb9

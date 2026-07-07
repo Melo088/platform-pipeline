@@ -1,0 +1,31 @@
+# Prometheus Operator CRs: tell the kube-prometheus-stack Prometheus to scrape
+# the app services' /metrics endpoints.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: gateway
+  labels:
+    app: gateway
+spec:
+  selector:
+    matchLabels:
+      app: gateway
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: quotes
+  labels:
+    app: quotes
+spec:
+  selector:
+    matchLabels:
+      app: quotes
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

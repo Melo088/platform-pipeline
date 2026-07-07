@@ -1,0 +1,45 @@
+# Alert rules for the demo app, GitOps-managed like everything else in deploy/.
+# Prometheus picks these up because ruleSelectorNilUsesHelmValues=false.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: platform-demo-alerts
+  labels:
+    app: platform-demo
+spec:
+  groups:
+    - name: platform-demo
+      rules:
+        - alert: DemoDeploymentReplicasMismatch
+          expr: |
+            kube_deployment_spec_replicas{namespace="demo"}
+              != kube_deployment_status_replicas_available{namespace="demo"}
+          for: 3m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Deployment {{ $labels.namespace }}/{{ $labels.deployment }} has
+              {{ $value }} desired replicas not available for 3m.
+
+        - alert: DemoPodCrashLooping
+          expr: |
+            increase(kube_pod_container_status_restarts_total{namespace="demo"}[15m]) > 3
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              Pod {{ $labels.namespace }}/{{ $labels.pod }} restarted more than
+              3 times in 15 minutes.
+
+        - alert: DemoGatewayHighErrorRate
+          expr: |
+            sum(rate(http_requests_total{service="gateway", code=~"5.."}[5m]))
+              / sum(rate(http_requests_total{service="gateway"}[5m])) > 0.05
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              Gateway 5xx ratio above 5% for 5 minutes.

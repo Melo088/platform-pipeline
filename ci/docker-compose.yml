@@ -1,0 +1,89 @@
+# The CI plane. Runs beside the kind cluster; gitea and jenkins additionally
+# join the (terraform-managed, external) "kind" docker network so the cluster
+# and the CI containers can reach each other.
+name: platform-ci
+
+services:
+  gitea:
+    image: gitea/gitea:1.24
+    restart: unless-stopped
+    environment:
+      - USER_UID=1000
+      - USER_GID=1000
+      - GITEA__security__INSTALL_LOCK=true
+      - GITEA__server__DOMAIN=gitea
+      - GITEA__server__ROOT_URL=http://gitea:3000/
+      - GITEA__database__DB_TYPE=sqlite3
+      # Jenkins lives on a private network; webhooks to it must be allowed.
+      - GITEA__webhook__ALLOWED_HOST_LIST=*
+    volumes:
+      - gitea_data:/data
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      default:
+      kind:
+        # Static IP: ArgoCD (inside kind) pulls from this address, because
+        # docker's embedded DNS is invisible to cluster pods.
+        ipv4_address: 172.30.200.10
+    mem_limit: 512m
+
+  sonarqube:
+    image: sonarqube:community
+    restart: unless-stopped
+    environment:
+      # Embedded H2 database: evaluation-only, which is exactly what this is.
+      # ROADMAP.md covers the PostgreSQL upgrade.
+      - SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true
+    volumes:
+      - sonar_data:/opt/sonarqube/data
+      - sonar_extensions:/opt/sonarqube/extensions
+      - sonar_logs:/opt/sonarqube/logs
+    ports:
+      - "127.0.0.1:9000:9000"
+    mem_limit: 2500m
+    stop_grace_period: 60s
+
+  jenkins:
+    build: ./jenkins
+    restart: unless-stopped
+    environment:
+      # runSetupWizard: JCasC replaces the wizard. NOTIFY_COMMIT_ACCESS_CONTROL:
+      # let the Gitea webhook hit /git/notifyCommit anonymously — it can only
+      # trigger polling (which respects the deploy/ excluded region), nothing else.
+      - JAVA_OPTS=-Djenkins.install.runSetupWizard=false -Dhudson.plugins.git.GitStatus.NOTIFY_COMMIT_ACCESS_CONTROL=disabled-for-polling
+      - CASC_JENKINS_CONFIG=/casc/jenkins.yaml
+      - JENKINS_ADMIN_PASSWORD=${JENKINS_ADMIN_PASSWORD:-admin}
+      - GITEA_USER=${GITEA_USER:-platform}
+      - GITEA_PASSWORD=${GITEA_PASSWORD:-platform-demo-1}
+      - SONAR_TOKEN=${SONAR_TOKEN:-not-yet-generated}
+      # Placeholder default => notifications self-disable. Export a real
+      # webhook before `make up` to get Slack messages.
+      - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL:-https://hooks.slack.com/services/CHANGE/ME/PLACEHOLDER}
+      - KUBECONFIG=/kubeconfig/config
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      # Docker-outside-of-Docker: builds run on the host daemon, which is also
+      # how images pushed to localhost:5001 land in the kind-visible registry.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./jenkins/casc:/casc:ro
+      - ./.kube:/kubeconfig:ro
+    group_add:
+      - "${DOCKER_GID:-999}"
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - default
+      - kind
+    mem_limit: 1500m
+
+networks:
+  kind:
+    external: true
+
+volumes:
+  gitea_data:
+  sonar_data:
+  sonar_extensions:
+  sonar_logs:
+  jenkins_home:

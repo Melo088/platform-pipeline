@@ -1,0 +1,16 @@
+# Gitleaks config: default rules, plus an allowlist for the intentional,
+# documented local-demo credentials. Anything not listed here still fails CI.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Local demo fixtures — throwaway credentials, documented in README"
+paths = [
+  '''ci/jenkins/casc/jenkins\.yaml''',
+  '''ci/docker-compose\.yml''',
+  '''ci/\.env\.example''',
+  '''scripts/bootstrap-.*\.sh''',
+]
+regexes = [
+  '''hooks\.slack\.com/services/CHANGE/ME/PLACEHOLDER''',
+]
